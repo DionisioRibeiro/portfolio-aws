@@ -1,0 +1,103 @@
+# ============================================================
+# Lab 192 - Template CloudFormation
+# Cria: VPC, Internet Gateway, Security Group (SSH liberado),
+# subnet privada e uma instância EC2 t3.micro
+# ============================================================
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Lab 192 - VPC, Internet Gateway, Security Group, subnet privada e EC2 t3.micro
+
+# ---------- Parâmetros ----------
+# Busca automaticamente o ID da AMI mais recente do Amazon Linux 2023
+# na região atual, para não precisar escrever um ID fixo.
+
+Parameters:
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+
+  # ---------- VPC ----------
+  # Rede privada isolada na AWS, onde ficam todos os outros recursos.
+  # 10.0.0.0/16 = cerca de 65 mil endereços IP disponíveis.
+
+  LabVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true      # permite resolver nomes DNS dentro da VPC
+      EnableDnsHostnames: true    # dá nomes DNS às instâncias
+      Tags:
+        - Key: Name
+          Value: Lab192-VPC
+
+  # ---------- Internet Gateway ----------
+  # A "porta" da VPC para a internet.
+
+  LabInternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: Lab192-IGW
+
+  # Liga o Internet Gateway à VPC. Sem isto, o gateway fica solto.
+  # !Ref aponta para outro recurso deste mesmo template.
+
+  LabGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref LabVPC
+      InternetGatewayId: !Ref LabInternetGateway
+
+  # ---------- Subnet privada ----------
+  # Pedaço da VPC com 256 IPs (10.0.1.0/24).
+  # Privada: sem IP público automático e sem rota para o Internet Gateway.
+
+  LabPrivateSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref LabVPC
+      CidrBlock: 10.0.1.0/24
+      # Pega a primeira zona de disponibilidade da região (ex.: us-west-2a)
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: false    # instâncias aqui NÃO ganham IP público
+      Tags:
+        - Key: Name
+          Value: Lab192-PrivateSubnet
+
+  # ---------- Security Group ----------
+  # Firewall da instância: controla o tráfego de entrada.
+  # Libera SSH (porta 22) de qualquer IP, como o lab pede.
+  # A saída (egress) fica toda liberada por padrão.
+
+  LabSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Lab 192 - permite SSH de qualquer lugar
+      VpcId: !Ref LabVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: Lab192-SG-SSH
+
+  # ---------- Instância EC2 ----------
+  # Máquina t3.micro rodando Amazon Linux 2023.
+  # Fica na subnet privada, protegida pelo security group do SSH.
+  # Não usa key pair, porque o lab não exige acesso via SSH.
+
+  LabEC2Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.micro
+      ImageId: !Ref LatestAmiId
+      SubnetId: !Ref LabPrivateSubnet
+      SecurityGroupIds:
+        - !Ref LabSecurityGroup
+      Tags:
+        - Key: Name
+          Value: Lab192-EC2
