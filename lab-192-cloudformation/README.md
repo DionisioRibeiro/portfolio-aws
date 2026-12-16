@@ -1,5 +1,7 @@
 # Lab 192 — Infraestrutura como código com AWS CloudFormation
 
+*Atividade do programa AWS re/Start · dezembro de 2026*
+
 ## Objetivo
 
 Criar uma pequena rede na AWS e uma máquina virtual usando **um único arquivo de template** do CloudFormation, em vez de clicar no console recurso por recurso.
